@@ -1,0 +1,47 @@
+name: Build FridaHalper APK
+
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v3
+        with:
+          gradle-version: '8.7'
+
+      - name: Download frida-inject (android-arm64) into assets
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -e
+          FRIDA_VERSION=$(curl -fsSL -H "Authorization: Bearer $GH_TOKEN" \
+            https://api.github.com/repos/frida/frida/releases/latest | jq -r .tag_name)
+          echo "Using Frida $FRIDA_VERSION"
+          mkdir -p app/src/main/assets
+          curl -fsSL -o frida-inject.xz \
+            "https://github.com/frida/frida/releases/download/${FRIDA_VERSION}/frida-inject-${FRIDA_VERSION}-android-arm64.xz"
+          unxz -c frida-inject.xz > app/src/main/assets/frida-inject
+          ls -l app/src/main/assets
+
+      - name: Build debug APK
+        run: gradle assembleDebug --no-daemon
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: FridaHalper-apk
+          path: app/build/outputs/apk/debug/*.apk
